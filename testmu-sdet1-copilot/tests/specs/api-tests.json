@@ -1,0 +1,493 @@
+{
+  "apiTestSuite": {
+    "name": "TestMu REST API - Comprehensive Test Coverage",
+    "baseUrl": "https://api.testmu.io/v1",
+    "testCases": [
+      {
+        "id": "AUTH_001",
+        "testName": "Valid JWT token authentication",
+        "endpoint": "POST /auth/login",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "email": "testuser@example.com",
+          "password": "SecurePass123!"
+        },
+        "expectedStatus": 200,
+        "assertions": [
+          "Response contains 'access_token' field",
+          "access_token is valid JWT format",
+          "Response contains 'expires_in' field",
+          "expires_in is 3600 seconds (1 hour)",
+          "Response contains 'token_type' (should be 'Bearer')"
+        ]
+      },
+      {
+        "id": "AUTH_002",
+        "testName": "Expired JWT token is rejected",
+        "endpoint": "GET /tests",
+        "headers": {
+          "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.EXPIRED.SIGNATURE",
+          "Content-Type": "application/json"
+        },
+        "expectedStatus": 401,
+        "assertions": [
+          "Response contains error message",
+          "Error message is 'Invalid or expired token'",
+          "Response does not contain test data"
+        ]
+      },
+      {
+        "id": "AUTH_003",
+        "testName": "Missing Authorization header returns 401",
+        "endpoint": "GET /tests",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "expectedStatus": 401,
+        "assertions": [
+          "Response message contains 'Authorization header required'",
+          "Response does not contain test data"
+        ]
+      },
+      {
+        "id": "AUTH_004",
+        "testName": "Invalid token format is rejected",
+        "endpoint": "GET /tests",
+        "headers": {
+          "Authorization": "Bearer invalid-token-not-jwt",
+          "Content-Type": "application/json"
+        },
+        "expectedStatus": 401,
+        "assertions": [
+          "Error message contains 'Invalid token format'",
+          "HTTP status is specifically 401"
+        ]
+      },
+      {
+        "id": "AUTH_005",
+        "testName": "Token refresh workflow",
+        "endpoint": "POST /auth/refresh",
+        "headers": {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer valid-refresh-token"
+        },
+        "expectedStatus": 200,
+        "assertions": [
+          "New access_token is returned",
+          "New token is different from old token",
+          "Refresh token remains valid for future use"
+        ]
+      },
+      {
+        "id": "CRUD_001",
+        "testName": "Create test with valid payload",
+        "endpoint": "POST /tests",
+        "headers": {
+          "Authorization": "Bearer valid-jwt-token",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "name": "Login Test Suite",
+          "description": "Comprehensive login functionality testing",
+          "projectId": "proj_12345",
+          "status": "draft"
+        },
+        "expectedStatus": 201,
+        "assertions": [
+          "Response contains 'id' field (test ID)",
+          "Response contains 'name' matching request",
+          "Response contains 'createdAt' timestamp",
+          "Response status is 201 Created",
+          "Location header contains new test URI"
+        ]
+      },
+      {
+        "id": "CRUD_002",
+        "testName": "Create test with missing required field returns 400",
+        "endpoint": "POST /tests",
+        "headers": {
+          "Authorization": "Bearer valid-jwt-token",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "description": "Missing required name field",
+          "projectId": "proj_12345"
+        },
+        "expectedStatus": 400,
+        "assertions": [
+          "Error message specifies 'name' is required",
+          "Error contains validation details",
+          "HTTP status is 400 Bad Request"
+        ]
+      },
+      {
+        "id": "CRUD_003",
+        "testName": "Create test with invalid data type returns 422",
+        "endpoint": "POST /tests",
+        "headers": {
+          "Authorization": "Bearer valid-jwt-token",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "name": 12345,
+          "description": "Name should be string, not number",
+          "projectId": "proj_12345"
+        },
+        "expectedStatus": 422,
+        "assertions": [
+          "Error message indicates 'name' must be a string",
+          "Error code is UNPROCESSABLE_ENTITY",
+          "Response includes field-level validation error"
+        ]
+      },
+      {
+        "id": "CRUD_004",
+        "testName": "Retrieve nonexistent resource returns 404",
+        "endpoint": "GET /tests/nonexistent-id-xyz",
+        "headers": {
+          "Authorization": "Bearer valid-jwt-token"
+        },
+        "expectedStatus": 404,
+        "assertions": [
+          "Error message is 'Test not found'",
+          "HTTP status is 404 Not Found",
+          "Response does not contain test data from other resources"
+        ]
+      },
+      {
+        "id": "CRUD_005",
+        "testName": "Update test with partial fields",
+        "endpoint": "PUT /tests/test_id_123",
+        "headers": {
+          "Authorization": "Bearer valid-jwt-token",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "status": "active",
+          "description": "Updated description only"
+        },
+        "expectedStatus": 200,
+        "assertions": [
+          "Updated fields reflect new values",
+          "Unmodified fields remain unchanged",
+          "Response contains 'updatedAt' timestamp with new time",
+          "Original 'createdAt' remains unchanged"
+        ]
+      },
+      {
+        "id": "CRUD_006",
+        "testName": "Delete test then verify 404 on retrieval",
+        "endpoint": "DELETE /tests/test_id_123",
+        "headers": {
+          "Authorization": "Bearer valid-jwt-token"
+        },
+        "expectedStatus": 204,
+        "assertions": [
+          "HTTP status is 204 No Content",
+          "Subsequent GET /tests/test_id_123 returns 404",
+          "Test is removed from list endpoints"
+        ]
+      },
+      {
+        "id": "CRUD_007",
+        "testName": "Concurrency: two users modifying same test",
+        "endpoint": "PUT /tests/shared_test_id",
+        "headers": {
+          "Authorization": "Bearer user1-token",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "status": "active"
+        },
+        "expectedStatus": 200,
+        "assertions": [
+          "User 1 update succeeds",
+          "User 2 concurrent update receives conflict error",
+          "One update wins based on timestamp",
+          "Audit log records both attempts"
+        ]
+      },
+      {
+        "id": "ERROR_001",
+        "testName": "400 Bad Request with invalid JSON",
+        "endpoint": "POST /tests",
+        "headers": {
+          "Authorization": "Bearer valid-jwt-token",
+          "Content-Type": "application/json"
+        },
+        "body": "{invalid json syntax}",
+        "expectedStatus": 400,
+        "assertions": [
+          "Error message is 'Invalid JSON'",
+          "HTTP status is 400",
+          "Response includes position of syntax error"
+        ]
+      },
+      {
+        "id": "ERROR_002",
+        "testName": "403 Forbidden for unauthorized resource",
+        "endpoint": "GET /tests/other-user-test",
+        "headers": {
+          "Authorization": "Bearer user-token-without-access"
+        },
+        "expectedStatus": 403,
+        "assertions": [
+          "HTTP status is 403 Forbidden",
+          "Error message is 'Access denied'",
+          "Resource details are not exposed"
+        ]
+      },
+      {
+        "id": "ERROR_003",
+        "testName": "429 Too Many Requests - rate limit exceeded",
+        "endpoint": "GET /tests",
+        "headers": {
+          "Authorization": "Bearer valid-jwt-token"
+        },
+        "expectedStatus": 429,
+        "assertions": [
+          "HTTP status is 429 Too Many Requests",
+          "Response contains 'Retry-After' header",
+          "Error message indicates rate limit exceeded",
+          "Retry-After value is numeric (seconds)"
+        ]
+      },
+      {
+        "id": "ERROR_004",
+        "testName": "500 Server Error with detailed error message",
+        "endpoint": "GET /tests",
+        "headers": {
+          "Authorization": "Bearer valid-jwt-token"
+        },
+        "expectedStatus": 500,
+        "assertions": [
+          "HTTP status is 500 Internal Server Error",
+          "Error ID/correlation ID is provided",
+          "Error message is descriptive (not generic)",
+          "Support contact information is included"
+        ]
+      },
+      {
+        "id": "ERROR_005",
+        "testName": "503 Service Unavailable handling",
+        "endpoint": "GET /tests",
+        "headers": {
+          "Authorization": "Bearer valid-jwt-token"
+        },
+        "expectedStatus": 503,
+        "assertions": [
+          "HTTP status is 503 Service Unavailable",
+          "Retry-After header is included",
+          "Error message explains service is temporarily unavailable"
+        ]
+      },
+      {
+        "id": "VALIDATE_001",
+        "testName": "Email format validation in request",
+        "endpoint": "POST /tests",
+        "headers": {
+          "Authorization": "Bearer valid-jwt-token",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "name": "Test Name",
+          "ownerEmail": "invalid-email-format",
+          "projectId": "proj_123"
+        },
+        "expectedStatus": 422,
+        "assertions": [
+          "Error specifies 'ownerEmail' validation failed",
+          "Error message indicates RFC 5322 format required"
+        ]
+      },
+      {
+        "id": "VALIDATE_002",
+        "testName": "String length constraints validation",
+        "endpoint": "POST /tests",
+        "headers": {
+          "Authorization": "Bearer valid-jwt-token",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "name": "x",
+          "description": "Test name too short",
+          "projectId": "proj_123"
+        },
+        "expectedStatus": 422,
+        "assertions": [
+          "Error indicates name must be minimum 3 characters",
+          "Error field specifies 'name'"
+        ]
+      },
+      {
+        "id": "VALIDATE_003",
+        "testName": "Enum field validation",
+        "endpoint": "POST /tests",
+        "headers": {
+          "Authorization": "Bearer valid-jwt-token",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "name": "Test",
+          "status": "invalid_status",
+          "projectId": "proj_123"
+        },
+        "expectedStatus": 422,
+        "assertions": [
+          "Error indicates invalid enum value",
+          "Error lists valid options: draft, active, archived",
+          "HTTP status is 422 Unprocessable Entity"
+        ]
+      },
+      {
+        "id": "VALIDATE_004",
+        "testName": "Numeric range validation",
+        "endpoint": "POST /runs",
+        "headers": {
+          "Authorization": "Bearer valid-jwt-token",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "testId": "test_123",
+          "timeout": 5,
+          "retries": -1
+        },
+        "expectedStatus": 422,
+        "assertions": [
+          "Error indicates 'retries' must be >= 0",
+          "Error indicates 'timeout' must be >= 30 seconds"
+        ]
+      },
+      {
+        "id": "PAGINATE_001",
+        "testName": "Default pagination (limit=20)",
+        "endpoint": "GET /tests",
+        "headers": {
+          "Authorization": "Bearer valid-jwt-token"
+        },
+        "expectedStatus": 200,
+        "assertions": [
+          "Response contains max 20 items in results array",
+          "Response includes 'pagination' object",
+          "pagination.limit equals 20",
+          "pagination.offset equals 0"
+        ]
+      },
+      {
+        "id": "PAGINATE_002",
+        "testName": "Custom limit parameter",
+        "endpoint": "GET /tests?limit=50&offset=0",
+        "headers": {
+          "Authorization": "Bearer valid-jwt-token"
+        },
+        "expectedStatus": 200,
+        "assertions": [
+          "Response contains max 50 items",
+          "pagination.limit equals 50",
+          "Results are not truncated"
+        ]
+      },
+      {
+        "id": "PAGINATE_003",
+        "testName": "Offset parameter working correctly",
+        "endpoint": "GET /tests?limit=10&offset=20",
+        "headers": {
+          "Authorization": "Bearer valid-jwt-token"
+        },
+        "expectedStatus": 200,
+        "assertions": [
+          "Results skipped first 20 items",
+          "Results are items 21-30",
+          "pagination.offset equals 20"
+        ]
+      },
+      {
+        "id": "PAGINATE_004",
+        "testName": "Total count in response metadata",
+        "endpoint": "GET /tests?limit=10",
+        "headers": {
+          "Authorization": "Bearer valid-jwt-token"
+        },
+        "expectedStatus": 200,
+        "assertions": [
+          "Response contains 'pagination.total' field",
+          "pagination.total represents total items available",
+          "Can calculate total pages using limit and total"
+        ]
+      },
+      {
+        "id": "PAGINATE_005",
+        "testName": "Empty result set handling",
+        "endpoint": "GET /tests?offset=99999",
+        "headers": {
+          "Authorization": "Bearer valid-jwt-token"
+        },
+        "expectedStatus": 200,
+        "assertions": [
+          "Response status is still 200",
+          "Results array is empty",
+          "pagination object is still present",
+          "pagination.total shows actual count"
+        ]
+      },
+      {
+        "id": "RATELIMIT_001",
+        "testName": "100 successful requests within 60 seconds",
+        "endpoint": "GET /tests",
+        "headers": {
+          "Authorization": "Bearer valid-jwt-token"
+        },
+        "expectedStatus": 200,
+        "assertions": [
+          "All 100 requests return 200 status",
+          "Response time remains consistent",
+          "No 429 errors during limit"
+        ]
+      },
+      {
+        "id": "RATELIMIT_002",
+        "testName": "101st request returns 429",
+        "endpoint": "GET /tests",
+        "headers": {
+          "Authorization": "Bearer valid-jwt-token"
+        },
+        "expectedStatus": 429,
+        "assertions": [
+          "101st request returns 429 Too Many Requests",
+          "Request 100 returns 200",
+          "Request 101 returns 429"
+        ]
+      },
+      {
+        "id": "RATELIMIT_003",
+        "testName": "Rate limit resets after 60 seconds",
+        "endpoint": "GET /tests",
+        "headers": {
+          "Authorization": "Bearer valid-jwt-token"
+        },
+        "expectedStatus": 200,
+        "assertions": [
+          "After 60 seconds, new requests return 200",
+          "Request counter resets",
+          "Can make 100 more requests"
+        ]
+      },
+      {
+        "id": "RATELIMIT_004",
+        "testName": "Different users have separate rate limits",
+        "endpoint": "GET /tests",
+        "headers": {
+          "Authorization": "Bearer user1-token"
+        },
+        "expectedStatus": 200,
+        "assertions": [
+          "User 1 making 100 requests succeeds",
+          "User 2 can independently make 100 requests",
+          "Rate limit is per-user, not global"
+        ]
+      }
+    ]
+  }
+}
